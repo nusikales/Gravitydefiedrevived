@@ -15,6 +15,8 @@ Originalus žaidimas: savas pavadinimas, grafika (piešiama kodu), garsai (sinte
 | Iš naujo | `R` / `Enter` | ↻ arba bakstelėti po avarijos |
 | Pauzė | `Esc` / `P` | ❚❚ |
 
+Meniu galima rinktis vieną iš trijų motociklų: **Lapė 125** (ramiausias), **Vilkas 250** (subalansuotas) ir **Lokys 450** (galingiausias).
+
 Veikia ir žaidimų pultelis (kairė lazdelė – svirtis, gaidukai – dujos ir stabdys).
 
 ## Paleidimas

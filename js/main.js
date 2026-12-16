@@ -1,4 +1,4 @@
-import { Bike, Terrain, SUBSTEP } from './physics.js';
+import { Bike, Terrain, SUBSTEP, BIKES } from './physics.js';
 import { LEVELS } from './levels.js';
 import { Renderer } from './render.js';
 import { Input } from './input.js';
@@ -20,6 +20,8 @@ function loadSave() {
   } catch {}
   return { unlocked: 1, best: {} };
 }
+let bikeIdx = Math.max(0, BIKES.findIndex((b) => b.id === localStorage.getItem('springride.bike')));
+if (!localStorage.getItem('springride.bike')) bikeIdx = 1;
 function persist() {
   localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 }
@@ -63,6 +65,21 @@ function show(id) {
 }
 
 function buildMenu() {
+  const pick = $('bike-pick');
+  pick.innerHTML = '';
+  BIKES.forEach((b, i) => {
+    const el = document.createElement('button');
+    el.className = 'bike' + (i === bikeIdx ? ' on' : '');
+    const power = '▮'.repeat(i + 1) + '▯'.repeat(2 - i);
+    el.innerHTML = `<span class="dot" style="background:${b.color}"></span>${b.name}<span class="meter">galia ${power}</span>`;
+    el.addEventListener('click', () => {
+      bikeIdx = i;
+      localStorage.setItem('springride.bike', b.id);
+      buildMenu();
+    });
+    pick.appendChild(el);
+  });
+  $('bike-desc').textContent = BIKES[bikeIdx].desc;
   const grid = $('level-grid');
   grid.innerHTML = '';
   LEVELS.forEach((mk, i) => {
@@ -93,7 +110,7 @@ function startLevel(i) {
   levelIdx = i;
   level = LEVELS[i]();
   terrain = new Terrain(level.lines);
-  bike = new Bike(level.start.x, level.start.y);
+  bike = new Bike(level.start.x, level.start.y, BIKES[bikeIdx]);
   renderer.setLevel(level);
   renderer.snap(bike);
   time = 0;
@@ -102,7 +119,7 @@ function startLevel(i) {
   crashShownAt = 0;
   acc = 0;
   input.any = false;
-  $('hud-level').textContent = `${i + 1}. ${level.name}`;
+  $('hud-level').textContent = `${i + 1}. ${level.name} · ${BIKES[bikeIdx].name}`;
   state = 'play';
   show(null);
 }

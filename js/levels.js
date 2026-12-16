@@ -302,7 +302,7 @@ export const LEVELS = [
     T('Ilgasis tarpas', 3, 21)
       .flat(20)
       .kicker(9, 2.6)
-      .gap(7, -1.5)
+      .gap(6.2, -1.5)
       .landing(14, 2)
       .flat(8)
       .ease(12, 3)

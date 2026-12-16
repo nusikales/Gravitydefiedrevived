@@ -1,5 +1,5 @@
 // Offline cache so the game works without a connection once loaded.
-const CACHE = 'springride-v1';
+const CACHE = 'springride-v2';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/main.js', 'js/physics.js', 'js/levels.js', 'js/render.js', 'js/input.js', 'js/audio.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));
