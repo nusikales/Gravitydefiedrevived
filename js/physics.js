@@ -169,6 +169,7 @@ export class Bike {
     this.liftA = 0;
     this.lean = 0; // smoothed visual lean, -1..1
     this.crashed = false;
+    this.ragdoll = null;
     this.crashTime = 0;
     this.airTime = 0;
     this.spinAccum = 0;
@@ -189,6 +190,33 @@ export class Bike {
 
   speed() {
     return Math.hypot(this.vx, this.vy);
+  }
+
+  crash() {
+    if (this.crashed) return;
+    this.crashed = true;
+    this.events.push({ type: 'crash' });
+    const pose = this.riderPose();
+    const vel = (p) => ({ x: this.vx - this.w * (p.y - this.y), y: this.vy + this.w * (p.x - this.x) });
+    this.ragdoll = new Ragdoll(pose, vel);
+  }
+
+  // Rider joints in world space while seated (lean shifts the body).
+  riderPose() {
+    const L = this.lean;
+    const hip = this.toWorld(-0.3 + L * 0.18, 0.66);
+    const shoulder = this.toWorld(-0.08 + L * 0.32, 1.02 - Math.abs(L) * 0.06);
+    const foot = this.toWorld(-0.08, 0.2);
+    const hand = this.toWorld(0.42, 0.86);
+    return {
+      head: this.headPos(),
+      shoulder,
+      hip,
+      knee: ik(hip, foot, 0.42, 0.42, -1),
+      foot,
+      elbow: ik(shoulder, hand, 0.3, 0.32, 1),
+      hand,
+    };
   }
 
   _applyBodyImpulse(px, py, jx, jy) {
@@ -365,17 +393,11 @@ export class Bike {
     // frame contacts
     for (const f of c.frame) this._bodyContact(terrain, f.x, f.y, f.r);
 
-    // head contact = crash
+    // head contact = crash: the rider lets go and tumbles on their own
     const h = this.headPos();
-    if (!this.crashed && terrain.contact(h.x, h.y, c.head.r)) {
-      this.crashed = true;
-      this.events.push({ type: 'crash' });
-    }
-    if (this.crashed) {
-      this.crashTime += dt;
-      const hl = { x: c.head.x + this.lean * 0.22, y: c.head.y };
-      this._bodyContact(terrain, hl.x, hl.y, c.head.r);
-    }
+    if (!this.crashed && terrain.contact(h.x, h.y, c.head.r)) this.crash();
+    if (this.crashed) this.crashTime += dt;
+    if (this.ragdoll) this.ragdoll.step(terrain, dt);
 
     // airtime and flip tracking
     if (!grounded && !this.crashed) {
@@ -395,6 +417,91 @@ export class Bike {
       if (this.airTime > 0.9 && !this.crashed) this.events.push({ type: 'air', t: this.airTime });
       this.airTime = 0;
       this.spinAccum = 0;
+    }
+  }
+}
+
+// two-bone inverse kinematics: joint between a and b with the given bend side
+function ik(a, b, l1, l2, bend) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const d = Math.min(Math.hypot(dx, dy), l1 + l2 - 0.001) || 0.001;
+  const ang = Math.atan2(dy, dx);
+  const cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d);
+  const off = Math.acos(Math.max(-1, Math.min(1, cosA))) * bend;
+  return { x: a.x + Math.cos(ang + off) * l1, y: a.y + Math.sin(ang + off) * l1 };
+}
+
+// ---------------------------------------------------------------- ragdoll
+
+const JOINT_R = { head: 0.19, shoulder: 0.12, hip: 0.13, knee: 0.08, foot: 0.07, elbow: 0.07, hand: 0.06 };
+const BONES = [
+  ['head', 'shoulder'],
+  ['shoulder', 'hip'],
+  ['head', 'hip'], // keeps the spine from folding flat
+  ['hip', 'knee'],
+  ['knee', 'foot'],
+  ['shoulder', 'elbow'],
+  ['elbow', 'hand'],
+];
+
+// Verlet ragdoll: joints are point masses, bones are distance constraints.
+export class Ragdoll {
+  constructor(pose, velAt) {
+    this.p = {};
+    for (const [k, v] of Object.entries(pose)) {
+      const vel = velAt(v);
+      this.p[k] = { x: v.x, y: v.y, px: v.x - vel.x * SUBSTEP, py: v.y - vel.y * SUBSTEP, r: JOINT_R[k] };
+    }
+    this.bones = BONES.map(([a, b]) => {
+      const pa = this.p[a];
+      const pb = this.p[b];
+      return { a: pa, b: pb, len: Math.hypot(pa.x - pb.x, pa.y - pb.y) };
+    });
+    this.pts = Object.values(this.p);
+    this.impacts = 0;
+  }
+
+  step(terrain, dt) {
+    const g = GRAVITY * dt * dt;
+    for (const q of this.pts) {
+      const vx = (q.x - q.px) * 0.9995;
+      const vy = (q.y - q.py) * 0.9995;
+      q.px = q.x;
+      q.py = q.y;
+      q.x += vx;
+      q.y += vy - g;
+    }
+    for (let it = 0; it < 3; it++) {
+      for (const bn of this.bones) {
+        const dx = bn.b.x - bn.a.x;
+        const dy = bn.b.y - bn.a.y;
+        const d = Math.hypot(dx, dy) || 1e-6;
+        const k = ((d - bn.len) / d) * 0.5;
+        bn.a.x += dx * k;
+        bn.a.y += dy * k;
+        bn.b.x -= dx * k;
+        bn.b.y -= dy * k;
+      }
+      for (const q of this.pts) {
+        const ct = terrain.contact(q.x, q.y, q.r);
+        if (!ct) continue;
+        q.x += ct.nx * ct.pen;
+        q.y += ct.ny * ct.pen;
+        // velocity after the hit: small bounce, scraping friction
+        const vx = q.x - q.px;
+        const vy = q.y - q.py;
+        const vn = vx * ct.nx + vy * ct.ny;
+        if (vn < 0) {
+          if (-vn / dt > 6) this.impacts++;
+          const tx = -ct.ny;
+          const ty = ct.nx;
+          const vt = (vx * tx + vy * ty) * 0.92;
+          const nb = -vn * 0.25;
+          q.px = q.x - (tx * vt + ct.nx * nb);
+          q.py = q.y - (ty * vt + ct.ny * nb);
+        }
+      }
     }
   }
 }

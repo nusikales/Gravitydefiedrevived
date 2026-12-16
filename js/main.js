@@ -263,12 +263,14 @@ function frame(now) {
       }
     }
     bike.events.length = 0;
+    // body hitting the ground after a crash
+    if (bike.ragdoll && bike.ragdoll.impacts > 0) {
+      sound.thud(Math.min(12, 4 + bike.ragdoll.impacts));
+      bike.ragdoll.impacts = 0;
+    }
 
     if (!finished && !bike.crashed && bike.x >= level.finishX) finish();
-    if (!bike.crashed && bike.y < renderer.floorY + 40) {
-      bike.crashed = true;
-      bike.events.push({ type: 'crash' });
-    }
+    if (!bike.crashed && bike.y < renderer.floorY + 40) bike.crash();
 
     // dust
     const rear = bike.wheels[0];
