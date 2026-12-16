@@ -401,3 +401,47 @@ kbd {
     display: none;
   }
 }
+
+#bike-pick {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.bike {
+  flex: 1;
+  max-width: 180px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 2px solid var(--line);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.bike .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.bike.on {
+  border-color: var(--accent2);
+  background: rgba(255, 210, 63, 0.14);
+}
+
+.bike .meter {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+
+#bike-desc {
+  margin: 6px 0 14px;
+  min-height: 1.3em;
+}

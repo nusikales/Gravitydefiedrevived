@@ -108,9 +108,13 @@ const CFG = {
   stopK: 90000,
   motorTorque: 330,
   maxWheelSpeed: 68,
+  wheelie: 1.0, // share of engine torque that pitches the frame back
   brakeTorque: 520,
-  leanTorque: 420,
-  leanMaxSpin: 7.5,
+  leanGround: 1150,
+  leanGroundFwd: 520,
+  leanGroundMaxSpin: 2.5,
+  leanAir: 250,
+  leanAirMaxSpin: 4.8,
   friction: 1.15,
   // body collision points: frame bits bounce, head crashes
   frame: [
@@ -128,9 +132,17 @@ for (const a of CFG.anchors) {
   a.ay /= l;
 }
 
+// Three engines: light and calm, all-round, and a wild heavy one.
+export const BIKES = [
+  { id: 'lape', name: 'Lapė 125', desc: 'Ramiausias ir lėčiausias. Ilgiems šuoliams gali pritrūkti greičio', color: '#35c46a', motorTorque: 300, maxWheelSpeed: 64, wheelie: 1.3 },
+  { id: 'vilkas', name: 'Vilkas 250', desc: 'Subalansuotas, įveikia visas trasas', color: '#ff5b2e', motorTorque: 330, maxWheelSpeed: 66, wheelie: 1.15 },
+  { id: 'lokys', name: 'Lokys 450', desc: 'Greičiausias ir galingiausias, bet sunkiausiai suvaldomas', color: '#d8264f', motorTorque: 430, maxWheelSpeed: 76, wheelie: 1.1 },
+];
+
 export class Bike {
-  constructor(x, y) {
+  constructor(x, y, spec = BIKES[1]) {
     this.cfg = CFG;
+    this.spec = { ...CFG, ...spec };
     this.reset(x, y);
   }
 
@@ -154,6 +166,7 @@ export class Bike {
       comp: 0,
     }));
     this.input = { gas: 0, brake: 0, lean: 0 };
+    this.liftA = 0;
     this.lean = 0; // smoothed visual lean, -1..1
     this.crashed = false;
     this.crashTime = 0;
@@ -270,10 +283,11 @@ export class Bike {
     const front = this.wheels[1];
     if (control && inp.gas > 0) {
       // wheels spin clockwise (negative) when driving forward (+x)
-      const f = Math.max(0, 1 - Math.max(0, -rear.spin) / c.maxWheelSpeed);
-      const tq = c.motorTorque * inp.gas * f;
+      const sp = this.spec;
+      const f = Math.max(0, 1 - Math.max(0, -rear.spin) / sp.maxWheelSpeed);
+      const tq = sp.motorTorque * inp.gas * f;
       rear.spin -= (tq / c.wheelInertia) * dt;
-      this.w += (tq / c.bodyInertia) * dt * 0.6;
+      if (rear.grounded > 0) this.w += ((tq * sp.wheelie) / c.bodyInertia) * dt;
     }
     if (control && inp.brake > 0) {
       for (const wh of [rear, front]) {
@@ -289,8 +303,17 @@ export class Bike {
     }
     if (control && inp.lean !== 0) {
       const dir = inp.lean > 0 ? -1 : 1; // lean forward = clockwise
-      if (this.w * dir < c.leanMaxSpin) this.w += ((dir * c.leanTorque * Math.abs(inp.lean)) / c.bodyInertia) * dt;
+      const onGround = rear.grounded > 0 || front.grounded > 0;
+      // popping the front up takes force; once up, keep it controllable
+      const wheelie = rear.grounded > 0 && front.grounded === 0;
+      const up = wheelie ? Math.max(0.35, 1 - (this.a - this.liftA) / 0.45) : 1;
+      // leaning back on the ground has to lift the front wheel, so it pulls harder
+      const tq = !onGround ? c.leanAir : dir > 0 ? c.leanGround * up : c.leanGroundFwd;
+      const max = onGround ? c.leanGroundMaxSpin : c.leanAirMaxSpin;
+      if (this.w * dir < max) this.w += ((dir * tq * Math.abs(inp.lean)) / c.bodyInertia) * dt;
     }
+
+    if (front.grounded > 0) this.liftA = this.a;
 
     // integrate
     const grounded = rear.grounded > 0 || front.grounded > 0;

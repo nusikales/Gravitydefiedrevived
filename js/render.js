@@ -357,7 +357,7 @@ export class Renderer {
     }
 
     // frame
-    ctx.fillStyle = '#ff5b2e';
+    ctx.fillStyle = bike.spec.color || '#ff5b2e';
     ctx.beginPath();
     const fp = [W(-0.62, 0.5), W(-0.15, 0.48), W(0.35, 0.62), W(0.52, 0.55), W(0.3, 0.15), W(-0.15, 0.08)];
     ctx.moveTo(fp[0][0], fp[0][1]);
