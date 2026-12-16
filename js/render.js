@@ -382,32 +382,54 @@ export class Renderer {
     const bar = W(0.42, 0.86);
     line(forkTop, bar, 0.06, '#c9cbd6');
 
-    // rider (simple two-bone limbs)
-    const hip = W(-0.3 + lean * 0.18, 0.66);
-    const shoulder = W(-0.08 + lean * 0.32, 1.02 - Math.abs(lean) * 0.06);
-    const head = bike.headPos();
-    const hp = [this.sx(head.x), this.sy(head.y)];
-    const peg = W(-0.08, 0.2);
-    const knee = this._ik(hip, peg, 0.42 * z, 0.42 * z, 1);
-    const elbow = this._ik(shoulder, bar, 0.3 * z, 0.32 * z, -1);
+    this._rider(bike, bike.ragdoll ? bike.ragdoll.p : bike.riderPose());
+  }
+
+  _rider(bike, pose) {
+    const ctx = this.ctx;
+    const z = this.cam.zoom;
+    const S = (p) => [this.sx(p.x), this.sy(p.y)];
+    const line = (a, b, w, color) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = w * z;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.stroke();
+    };
+    const hip = S(pose.hip);
+    const knee = S(pose.knee);
+    const foot = S(pose.foot);
+    const shoulder = S(pose.shoulder);
+    const elbow = S(pose.elbow);
+    const hand = S(pose.hand);
+    const hp = S(pose.head);
+    // boot points forward from the shin
+    const shin = Math.atan2(pose.foot.y - pose.knee.y, pose.foot.x - pose.knee.x);
+    const toe = S({ x: pose.foot.x + Math.cos(shin + Math.PI / 2) * 0.13, y: pose.foot.y + Math.sin(shin + Math.PI / 2) * 0.13 });
 
     line(hip, knee, 0.13, '#1f3f8f');
-    line(knee, peg, 0.12, '#1f3f8f');
-    line(peg, W(0.05, 0.18), 0.09, '#111');
+    line(knee, foot, 0.12, '#1f3f8f');
+    line(foot, toe, 0.09, '#111');
     line(hip, shoulder, 0.2, '#2c5bd6');
     line(shoulder, elbow, 0.1, '#2c5bd6');
-    line(elbow, bar, 0.09, '#2c5bd6');
+    line(elbow, hand, 0.09, '#2c5bd6');
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(hand[0], hand[1], 0.055 * z, 0, Math.PI * 2);
+    ctx.fill();
 
-    // helmet
-    const hr = cfg.head.r * z;
+    // helmet, turned with the neck
+    const neck = Math.atan2(pose.head.y - pose.shoulder.y, pose.head.x - pose.shoulder.x) - Math.PI / 2;
+    const hr = bike.cfg.head.r * z;
     ctx.fillStyle = '#f4f4f8';
     ctx.beginPath();
     ctx.arc(hp[0], hp[1], hr, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.translate(hp[0], hp[1]);
-    ctx.rotate(-bike.a);
-    ctx.fillStyle = '#ff5b2e';
+    ctx.rotate(-neck);
+    ctx.fillStyle = bike.spec.color || '#ff5b2e';
     ctx.fillRect(-hr, -hr * 0.25, hr * 2, hr * 0.3);
     ctx.fillStyle = '#1a1a24';
     ctx.beginPath();
@@ -416,16 +438,5 @@ export class Renderer {
     ctx.fillStyle = '#f4f4f8';
     ctx.fillRect(hr * 0.5, -hr * 0.75, hr * 0.7, hr * 0.18);
     ctx.restore();
-  }
-
-  _ik(a, b, l1, l2, bend) {
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    let d = Math.hypot(dx, dy);
-    d = Math.min(d, l1 + l2 - 0.01);
-    const ang = Math.atan2(dy, dx);
-    const cosA = (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d || 1);
-    const off = Math.acos(Math.max(-1, Math.min(1, cosA))) * bend;
-    return [a[0] + Math.cos(ang + off) * l1, a[1] + Math.sin(ang + off) * l1];
   }
 }
